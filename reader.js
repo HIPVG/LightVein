@@ -39,10 +39,29 @@ window.addEventListener('hashchange',()=>route());
 window.addEventListener('scroll',updateProgress,{passive:true});
 window.addEventListener('resize',updateProgress);
 const norm=s=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+function articleText(p){
+ const copy=(one('.transcript',p)||p).cloneNode(true);
+ for(const el of all('.toc,nav,.imprint,.related',copy))el.remove();
+ for(const el of all('h1,h2,h3,h4,p,td,th,tr,li,figcaption,article,br,div,footer',copy))el.after(' ');
+ return copy.textContent.trim().replace(/\s+/g,' ');
+}
 const index=pages.map(p=>{
- const text=(one('.prose',p)||one('.transcript',p)||p).textContent.trim().replace(/\s+/g,' ');
- return {id:p.id,title:p.dataset.name,full:norm(p.dataset.name+(p.dataset.chapter||'')+text),text};
+ const text=articleText(p);
+ return {id:p.id,title:p.dataset.name,full:norm(p.dataset.name+' '+text),text};
 });
+function preview(text,terms){
+ const chars=Array.from(text);
+ let folded='', offsets=[];
+ for(let i=0;i<chars.length;i++){
+  const token=norm(chars[i]);
+  for(let j=0;j<token.length;j++)offsets.push(i);
+  folded+=token;
+ }
+ const first=terms.find(t=>folded.includes(t));
+ const hit=first?offsets[folded.indexOf(first)]:0;
+ const pos=Math.max(0,hit-18);
+ return (pos>0?'…':'')+chars.slice(pos,pos+86).join('').trim()+(chars.length>pos+86?'…':'');
+}
 let scope='all';
 function search(){
  const terms=query.value.trim().split(/\s+/).map(norm).filter(Boolean);
@@ -53,13 +72,11 @@ function search(){
  for(const page of matches){
   const a=document.createElement('a'),label=document.createElement('span');
   a.href='#'+page.id;
-  label.textContent=(page.id.startsWith('s')?'補足 ':'概要 ')+fmt(page.id.slice(1));
+  label.textContent=(page.id.startsWith('s')?'補足 ':'概要 ')+fmt(page.id.slice(1))+' ';
   a.append(label,page.title);
   if(terms.length){
    const extra=document.createElement('small');
-   const pos=Math.max(0,norm(page.text).indexOf(terms[0])-22);
-   const text=page.text.replace(/\s+/g,'');
-   extra.textContent=(pos>0?'…':'')+text.slice(pos,pos+82)+(text.length>pos+82?'…':'');
+   extra.textContent=preview(page.text,terms);
    a.append(extra);
   }
   results.append(a);
@@ -100,8 +117,8 @@ const refs=annotations();
 let scale=1;
 function zoom(to,reset=false){
  if(!plate.naturalWidth||!viewer.open)return;
- const cx=reset?.5:(mat.scrollLeft+mat.clientWidth/2)/Math.max(mat.scrollWidth,1);
- const cy=reset?.5:(mat.scrollTop+mat.clientHeight/2)/Math.max(mat.scrollHeight,1);
+ const cx=reset ? 0.5 : (mat.scrollLeft+mat.clientWidth/2)/Math.max(mat.scrollWidth,1);
+ const cy=reset ? 0.5 : (mat.scrollTop+mat.clientHeight/2)/Math.max(mat.scrollHeight,1);
  scale=Math.min(8,Math.max(1,to));
  const w=plate.naturalWidth,h=plate.naturalHeight;
  const fit=Math.min((mat.clientWidth-12)/w,(mat.clientHeight-12)/h);
